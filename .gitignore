@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.sqlite3
+*.db
+.venv/
+backend/**/.venv/
+.env
+.env.*
+
+# Node
+node_modules/
+dist/
+build/
+frontend/**/node_modules/
+frontend/**/dist/
+frontend/**/build/
+
+# Docker
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

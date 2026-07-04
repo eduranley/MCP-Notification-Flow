@@ -1,39 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import "./App.css";
 import { AUTH_FAILURE_EVENT } from "./lib/api.js";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import AuthPage from "./routes/auth.jsx";
 import NotificationsPage from "./pages/NotificationsPage.jsx";
-function getPath() {
-  return window.location.pathname.replace(/\/$/, "") || "/";
-}
+import SignupPage from "./pages/SignupPage.jsx";
 
-function navigate(to) {
-  const path = to.startsWith("/") ? to : `/${to}`;
-  window.history.pushState({}, "", path);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+function SessionExpiryListener() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const onSessionExpired = () => navigate("/auth", { replace: true });
+    window.addEventListener(AUTH_FAILURE_EVENT, onSessionExpired);
+    return () => window.removeEventListener(AUTH_FAILURE_EVENT, onSessionExpired);
+  }, [navigate]);
+
+  return null;
 }
 
 export default function App() {
-  const [path, setPath] = useState(getPath);
-
-  useEffect(() => {
-    const onPopState = () => setPath(getPath());
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  useEffect(() => {
-    const onSessionExpired = () => navigate("/auth");
-    window.addEventListener(AUTH_FAILURE_EVENT, onSessionExpired);
-    return () => window.removeEventListener(AUTH_FAILURE_EVENT, onSessionExpired);
-  }, []);
-
-  const goToNotifications = useCallback(() => navigate("/notifications"), []);
-  const goToAuth = useCallback(() => navigate("/auth"), []);
-
-  if (path === "/notifications") {
-    return <NotificationsPage onLoggedOut={goToAuth} />;
-  }
-
-  return <AuthPage onAuthenticated={goToNotifications} />;
+  return (
+    <>
+      <SessionExpiryListener />
+      <Routes>
+        <Route path="/" element={<Navigate to="/notifications" replace />} />
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/auth/registro" element={<SignupPage />} />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/auth" replace />} />
+      </Routes>
+    </>
+  );
 }

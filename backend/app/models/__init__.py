@@ -1,3 +1,15 @@
+from app.models.notification import (
+    ChannelType,
+    DeliveryStatus,
+    Notification,
+    NotificationCreate,
+    NotificationDelivery,
+    NotificationDeliveryPublic,
+    NotificationPublic,
+    NotificationsPublic,
+    NotificationStatus,
+    NotificationUpdate,
+)
 from app.models.refresh_token import RefreshToken
 from app.models.user import (
     Base,
@@ -25,6 +37,16 @@ from app.models.user import (
 
 __all__ = [
     "Base",
+    "ChannelType",
+    "DeliveryStatus",
+    "Notification",
+    "NotificationCreate",
+    "NotificationDelivery",
+    "NotificationDeliveryPublic",
+    "NotificationPublic",
+    "NotificationsPublic",
+    "NotificationStatus",
+    "NotificationUpdate",
     "RefreshToken",
     "Item",
     "ItemBase",

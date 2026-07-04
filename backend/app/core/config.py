@@ -1,7 +1,10 @@
-import os
+﻿import os
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_SECRET_KEY_BYTES = 32
 
 
 class Settings(BaseSettings):
@@ -16,7 +19,7 @@ class Settings(BaseSettings):
     database_url: str = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 
     API_V1_STR: str = "/api/v1"
-    SECRET_KEY: str = "change-me-in-production"
+    SECRET_KEY: str = "local-dev-secret-key-32-bytes-min!!"
     ENVIRONMENT: str = "local"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -24,6 +27,15 @@ class Settings(BaseSettings):
     BACKEND_CORS_ORIGINS: str = ""
     SENTRY_DSN: str | None = None
     emails_enabled: bool = False
+
+    @model_validator(mode="after")
+    def validate_secret_key_length(self) -> "Settings":
+        if self.ENVIRONMENT != "local" and len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes "
+                f"when ENVIRONMENT is not 'local'"
+            )
+        return self
 
     @property
     def all_cors_origins(self) -> list[str]:

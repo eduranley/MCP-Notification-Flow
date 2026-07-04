@@ -1,13 +1,13 @@
 # Notification System
 
-Aplicación web con backend en FastAPI y frontend en React + Vite.
+Aplicación web con backend en FastAPI y frontend en React + Vite para gestionar y enviar notificaciones por Email, SMS y Push.
 
 ## Requisitos previos
 
 - Python 3.11+
 - Node.js 18 o 20+
-- Docker Desktop
 - Git
+- Docker Desktop (opcional, solo si usas PostgreSQL)
 
 ## Instalación local
 
@@ -20,9 +20,7 @@ cd notification-system
 
 ### 2. Backend
 
-#### 2.1 Crear y activar el entorno virtual
-
-En PowerShell:
+#### 2.1 Entorno virtual
 
 ```powershell
 cd backend\app
@@ -30,26 +28,37 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-#### 2.2 Instalar dependencias
+#### 2.2 Dependencias
 
 ```powershell
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r ..\requirements.txt
+pip install -r requirements-dev.txt
 ```
 
-Si el entorno no tiene algunas librerías adicionales, puedes instalar también:
+#### 2.3 Variables de entorno
+
+Copia el ejemplo y ajusta si hace falta:
 
 ```powershell
-pip install fastapi uvicorn sqlalchemy pydantic pydantic-settings python-multipart PyJWT pwdlib bcrypt argon2-cffi psycopg2-binary alembic
+copy .env.example .env
 ```
 
-#### 2.3 Levantar la base de datos
+Por defecto usa SQLite (`sqlite:///./app.db`). Para PostgreSQL con Docker:
 
 ```powershell
 docker compose up -d
 ```
 
-#### 2.4 Aplicar migraciones
+Y en `.env`:
+
+```env
+DATABASE_URL=postgresql://auth:auth@127.0.0.1:5433/auth
+```
+
+#### 2.4 Migraciones
+
+Incluye tablas `users`, `refresh_tokens` y `notifications`:
 
 ```powershell
 $env:PYTHONPATH="c:\Desarrollos\notification-system\backend"
@@ -62,36 +71,64 @@ $env:PYTHONPATH="c:\Desarrollos\notification-system\backend"
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-El backend quedará disponible en:
-
-- http://127.0.0.1:8000/docs
+- API: http://127.0.0.1:8000/docs
+- Health: http://127.0.0.1:8000/health
 
 ### 3. Frontend
 
-#### 3.1 Instalar dependencias
+#### 3.1 Dependencias
 
 ```powershell
 cd ..\..\frontend\web
 npm install
 ```
 
-#### 3.2 Iniciar el frontend
+#### 3.2 Variables de entorno
+
+```powershell
+copy .env.example .env
+```
+
+#### 3.3 Iniciar el frontend
 
 ```powershell
 npm run dev
 ```
 
-El frontend quedará disponible en:
+- App: http://127.0.0.1:5173
 
-- http://127.0.0.1:5173
+## Flujo de la aplicación
+
+1. **Registro** — `/auth/registro` → `POST /api/v1/users/signup`
+2. **Login** — `/auth` → cookies HttpOnly (`access_token`, `refresh_token`, `csrf_token`)
+3. **Panel** — `/notifications` → listar, crear, editar y eliminar notificaciones
+4. **Envío** — al crear, se dispara el canal elegido (simulado) y se registra el estado
+5. **Logout** — revoca refresh token y limpia cookies
+
+## Tests
+
+```powershell
+cd backend\app
+$env:PYTHONPATH="c:\Desarrollos\notification-system\backend"
+.\.venv\Scripts\python.exe -m pytest -q
+```
 
 ## Variables de entorno
 
-Si necesitas usar PostgreSQL explícitamente, crea un archivo `.env` dentro de `backend/app` con algo como:
+### Backend (`backend/app/.env`)
 
-```env
-DATABASE_URL=postgresql://auth:auth@127.0.0.1:5433/auth
-```
+| Variable | Descripción |
+|----------|-------------|
+| `DATABASE_URL` | SQLite o PostgreSQL |
+| `ENVIRONMENT` | `local` o `production` |
+| `FRONTEND_HOST` | Origen CORS del frontend |
+| `SECRET_KEY` | ≥32 bytes en producción |
+
+### Frontend (`frontend/web/.env`)
+
+| Variable | Descripción |
+|----------|-------------|
+| `VITE_API_URL` | Base de la API, p. ej. `http://127.0.0.1:8000/api/v1` |
 
 ## Detener servicios
 
@@ -99,10 +136,11 @@ DATABASE_URL=postgresql://auth:auth@127.0.0.1:5433/auth
 docker compose down
 ```
 
-Para detener el backend o el frontend, usa `Ctrl+C` en las terminales donde estén corriendo.
+Usa `Ctrl+C` en las terminales del backend y frontend.
 
 ## Solución de problemas
 
-- Si Docker no inicia los contenedores, verifica que Docker Desktop esté ejecutándose.
-- Si el backend falla al arrancar, revisa que la base de datos esté levantada y que la variable `DATABASE_URL` sea correcta.
-- Si el frontend no carga, confirma que Vite esté corriendo en el puerto 5173.
+- **Error de tablas inexistentes:** ejecuta `alembic upgrade head`.
+- **CORS / cookies:** confirma `FRONTEND_HOST=http://127.0.0.1:5173` y que el frontend use la misma URL en `VITE_API_URL`.
+- **403 al crear notificación:** debes estar logueado; las peticiones mutantes requieren cookie `csrf_token` + header `X-CSRF-Token` (el cliente `api.js` lo hace automáticamente).
+- **Docker no arranca:** opcional si usas SQLite; verifica Docker Desktop solo para PostgreSQL.

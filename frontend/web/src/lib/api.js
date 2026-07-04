@@ -150,4 +150,14 @@ export async function apiJson(path, options = {}) {
   return response.json();
 }
 
+/** Returns true when the access cookie (or refresh flow) yields a valid session. */
+export async function hasActiveSession() {
+  try {
+    const response = await apiFetch("/users/me");
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export { API_BASE, AUTH_FAILURE_EVENT, CSRF_COOKIE, CSRF_HEADER };

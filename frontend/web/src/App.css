@@ -86,3 +86,225 @@ body {
   margin: 0;
   font-size: 0.9rem;
 }
+
+.auth-success {
+  color: #4ade80;
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+}
+
+.auth-link {
+  margin-top: 1.25rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #cbd5e1;
+}
+
+.auth-link a {
+  color: #60a5fa;
+  text-decoration: none;
+}
+
+.auth-link a:hover {
+  text-decoration: underline;
+}
+
+.notifications-layout {
+  min-height: 100vh;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+}
+
+.notifications-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.notifications-header h1 {
+  margin: 0 0 0.25rem;
+  font-size: 2rem;
+}
+
+.notifications-header p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.notifications-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.notifications-header-actions button,
+.form-actions button,
+.notification-actions button {
+  margin-top: 0;
+  padding: 0.6rem 1rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.button-secondary {
+  background: #334155 !important;
+}
+
+.button-danger {
+  background: #dc2626 !important;
+}
+
+.notifications-header-actions button:disabled,
+.form-actions button:disabled,
+.notification-actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.page-error {
+  margin-bottom: 1rem;
+}
+
+.notifications-panel {
+  margin-bottom: 2rem;
+  padding: 1.25rem;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  background: rgba(30, 41, 59, 0.6);
+}
+
+.notification-form h2,
+.notifications-list-section h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+.notification-form textarea,
+.notification-form select {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #334155;
+  border-radius: 0.375rem;
+  background: #1e293b;
+  color: #e2e8f0;
+  font: inherit;
+}
+
+.form-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.list-message {
+  color: #94a3b8;
+}
+
+.notifications-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.notification-card {
+  padding: 1rem 1.25rem;
+  border: 1px solid #334155;
+  border-radius: 0.5rem;
+  background: rgba(30, 41, 59, 0.5);
+}
+
+.notification-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.notification-card h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.notification-content {
+  margin: 0 0 0.75rem;
+  color: #cbd5e1;
+  white-space: pre-wrap;
+}
+
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  margin-bottom: 0.75rem;
+}
+
+.channel-badge,
+.status-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.channel-email {
+  background: #1d4ed8;
+  color: #dbeafe;
+}
+
+.channel-sms {
+  background: #047857;
+  color: #d1fae5;
+}
+
+.channel-push {
+  background: #7c3aed;
+  color: #ede9fe;
+}
+
+.status-sent {
+  background: #166534;
+  color: #bbf7d0;
+}
+
+.status-failed {
+  background: #991b1b;
+  color: #fecaca;
+}
+
+.status-pending {
+  background: #92400e;
+  color: #fde68a;
+}
+
+.delivery-error {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: #f87171;
+}
+
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

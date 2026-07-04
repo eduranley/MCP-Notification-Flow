@@ -1,4 +1,4 @@
-import pytest
+﻿import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -7,13 +7,23 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
 from app.api.routes.login import router as login_router
+from app.api.routes.notifications import router as notifications_router
+from app.api.routes.users import router as users_router
 from app.core.config import settings
 from app.core.cookies import CSRF_TOKEN_COOKIE
 from app import crud
 from app.middleware.csrf import CSRFMiddleware
 from app.models import RefreshToken
+from app.models.notification import Notification, NotificationDelivery  # noqa: F401
 from app.models.refresh_token import RefreshToken as RefreshTokenModel  # noqa: F401
 from app.models.user import Base
+
+TEST_SECRET_KEY = "test-secret-key-with-32-bytes-min!!"
+
+
+@pytest.fixture(autouse=True)
+def secure_secret_key(monkeypatch):
+    monkeypatch.setattr(settings, "SECRET_KEY", TEST_SECRET_KEY)
 
 
 @pytest.fixture()
@@ -36,6 +46,8 @@ def db_session():
 def client(db_session):
     app = FastAPI()
     app.include_router(login_router, prefix=settings.API_V1_STR)
+    app.include_router(users_router, prefix=settings.API_V1_STR)
+    app.include_router(notifications_router, prefix=settings.API_V1_STR)
     app.add_middleware(CSRFMiddleware)
 
     def override_get_db():

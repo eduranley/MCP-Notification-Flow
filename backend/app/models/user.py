@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from app.models.refresh_token import RefreshToken
+    from app.models.notification import Notification
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Uuid
@@ -62,6 +63,9 @@ class User(Base):
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), default=get_datetime_utc)
     items: Mapped[list["Item"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 

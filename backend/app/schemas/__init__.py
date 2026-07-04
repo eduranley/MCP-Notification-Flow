@@ -1,2 +1,3 @@
-from app.shcemas.notification import Notification
-__all__ = ["NotificationCreate", "NotificationUpdate", "NotificationRead"]
+﻿"""Pydantic schemas for API DTOs not colocated with ORM models."""
+
+__all__: list[str] = []

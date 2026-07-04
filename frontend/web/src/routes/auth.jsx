@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
-import { apiFetch, apiJson } from "../lib/api.js";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { apiFetch, apiJson, hasActiveSession } from "../lib/api.js";
 
 export async function handleLogout() {
   await apiJson("/login/logout", { method: "POST" });
 }
 
-export default function AuthPage({ onAuthenticated }) {
+export default function AuthPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const successMessage = location.state?.message ?? "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,9 +21,8 @@ export default function AuthPage({ onAuthenticated }) {
 
     async function checkSession() {
       try {
-        const response = await apiFetch("/login/test-token", { method: "POST" });
-        if (!cancelled && response.ok) {
-          onAuthenticated?.();
+        if (!cancelled && (await hasActiveSession())) {
+          navigate("/notifications", { replace: true });
         }
       } catch {
         // sin sesión activa
@@ -34,7 +37,7 @@ export default function AuthPage({ onAuthenticated }) {
     return () => {
       cancelled = true;
     };
-  }, [onAuthenticated]);
+  }, [navigate]);
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -60,7 +63,7 @@ export default function AuthPage({ onAuthenticated }) {
         );
       }
 
-      onAuthenticated?.();
+      navigate("/notifications", { replace: true });
     } catch (err) {
       setError(err.message ?? "Error al iniciar sesión");
     } finally {
@@ -80,6 +83,10 @@ export default function AuthPage({ onAuthenticated }) {
     <main className="auth-page">
       <h1>Acceso Centro de Notificaciones</h1>
       <p>Inicia sesión para gestionar tus notificaciones.</p>
+
+      {successMessage ? (
+        <p className="auth-success">{successMessage}</p>
+      ) : null}
 
       <form className="auth-form" onSubmit={handleLogin}>
         <label htmlFor="email">Correo</label>
@@ -108,6 +115,10 @@ export default function AuthPage({ onAuthenticated }) {
           {loading ? "Iniciando sesión…" : "Iniciar sesión"}
         </button>
       </form>
+
+      <p className="auth-link">
+        ¿No tienes cuenta? <Link to="/auth/registro">Regístrate</Link>
+      </p>
     </main>
   );
 }

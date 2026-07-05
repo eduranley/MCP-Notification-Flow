@@ -1,9 +1,142 @@
+# Kafka bootstrap addresses:
+#   - API on host:     KAFKA_BOOTSTRAP_SERVERS=localhost:19092
+#   - Services in compose: KAFKA_BOOTSTRAP_SERVERS=redpanda:9092
+#
+# Worker: docker compose up -d notification-worker
+# API on host (with Kafka): KAFKA_ENABLED=true KAFKA_BOOTSTRAP_SERVERS=localhost:19092
+
 services:
+
   auth-db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: auth
       POSTGRES_PASSWORD: auth
       POSTGRES_DB: auth
     ports:
       - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  notification-worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql://auth:auth@auth-db:5432/auth
+      KAFKA_ENABLED: "true"
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC_CREATED: notifications.created
+      KAFKA_TOPIC_SENT: notifications.sent
+      KAFKA_TOPIC_FAILED: notifications.failed
+      KAFKA_TOPIC_RETRY: notifications.retry
+      KAFKA_TOPIC_DLQ: notifications.dlq
+      KAFKA_CONSUMER_GROUP: notification-workers
+      KAFKA_FAILED_BRIDGE_GROUP: n8n-retry-bridge
+      KAFKA_MAX_DISPATCH_RETRIES: "3"
+      N8N_FAILED_WEBHOOK_URL: http://n8n:5678/webhook/kafka-failed
+      ENVIRONMENT: local
+    depends_on:
+      auth-db:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.4
+    command:
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr
+      - internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr
+      - internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr
+      - internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr
+      - redpanda:33145
+      - --advertise-rpc-addr
+      - redpanda:33145
+      - --smp
+      - "1"
+      - --memory
+      - 1G
+      - --mode
+      - dev-container
+      - --default-log-level=warn
+    ports:
+      - "19092:19092"
+      - "18081:18081"
+      - "18082:18082"
+      - "9644:9644"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:v2.7.2
+    ports:
+      - "8080:8080"
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+      CONSOLE_CONFIG_FILE: |
+        kafka:
+          brokers: ["redpanda:9092"]
+          schemaRegistry:
+            enabled: true
+            urls: ["http://redpanda:8081"]
+        redpanda:
+          adminApi:
+            enabled: true
+            urls: ["http://redpanda:9644"]
+    entrypoint: /bin/sh
+    command: -c 'echo "$$CONSOLE_CONFIG_FILE" > /tmp/config.yml && /app/console'
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      WEBHOOK_URL: http://localhost:5678/
+      GENERIC_TIMEZONE: America/Mexico_City
+      NOTIFICATION_API_BASE_URL: http://host.docker.internal:8000/api/v1
+      NOTIFICATION_API_USER: test@example.com
+      NOTIFICATION_API_PASSWORD: secret123
+      ALERT_WEBHOOK_URL: ""
+      KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      KAFKA_TOPIC_CREATED: notifications.created
+      KAFKA_TOPIC_SENT: notifications.sent
+      KAFKA_TOPIC_FAILED: notifications.failed
+      KAFKA_TOPIC_RETRY: notifications.retry
+      KAFKA_TOPIC_DLQ: notifications.dlq
+      KAFKA_MAX_DISPATCH_RETRIES: "3"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+volumes:
+  n8n_data:
+  redpanda_data:

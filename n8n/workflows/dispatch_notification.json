@@ -1,0 +1,260 @@
+{
+  "name": "Dispatch Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dispatch-notification",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b2000001-0001-4001-8001-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "dispatch-notification"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1' }}/login/access-token",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "={{ $env.NOTIFICATION_API_USER || 'test@example.com' }}"
+            },
+            {
+              "name": "password",
+              "value": "={{ $env.NOTIFICATION_API_PASSWORD || 'secret123' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "b2000001-0001-4001-8001-000000000002",
+      "name": "Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBaseUrl = $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1';\nconst headers = $input.first().json.headers || {};\nconst setCookie = headers['set-cookie'] || headers['Set-Cookie'] || [];\nconst cookies = Array.isArray(setCookie) ? setCookie : [setCookie].filter(Boolean);\n\nlet cookieHeader = '';\nlet csrfToken = '';\n\nfor (const raw of cookies) {\n  const part = String(raw).split(';')[0];\n  cookieHeader += (cookieHeader ? '; ' : '') + part;\n  if (part.startsWith('csrf_token=')) {\n    csrfToken = decodeURIComponent(part.split('=').slice(1).join('='));\n  }\n}\n\nconst webhook = $('Webhook').first().json;\nconst body = webhook.body || webhook;\n\nreturn [{\n  json: {\n    apiBaseUrl,\n    cookieHeader,\n    csrfToken,\n    title: body.title,\n    content: body.content,\n    channel: body.channel,\n    recipient: body.recipient,\n    scheduled_at: body.scheduled_at\n  }\n}];"
+      },
+      "id": "b2000001-0001-4001-8001-000000000003",
+      "name": "Extract Auth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.apiBaseUrl }}/notifications/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookieHeader }}"
+            },
+            {
+              "name": "X-CSRF-Token",
+              "value": "={{ $json.csrfToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, content: $json.content, channel: $json.channel, recipient: $json.recipient, scheduled_at: $json.scheduled_at }) }}",
+        "options": {}
+      },
+      "id": "b2000001-0001-4001-8001-000000000004",
+      "name": "Create Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "failed-status",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "failed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4001-8001-000000000005",
+      "name": "Is Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "notification_id": "={{ $json.id }}",
+            "retryCount": 0
+          }
+        },
+        "options": {}
+      },
+      "id": "b2000001-0001-4001-8001-000000000006",
+      "name": "Retry On Failure",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1440, 200],
+      "notesInFlow": true,
+      "notes": "Selecciona el workflow 'Retry Exponential Backoff' tras importar."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2000001-0001-4001-8001-000000000007",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1440, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Create Notification').item.json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b2000001-0001-4001-8001-000000000008",
+      "name": "Respond After Retry",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 200]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login": {
+      "main": [
+        [
+          {
+            "node": "Extract Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Auth": {
+      "main": [
+        [
+          {
+            "node": "Create Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notification": {
+      "main": [
+        [
+          {
+            "node": "Is Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Failed": {
+      "main": [
+        [
+          {
+            "node": "Retry On Failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry On Failure": {
+      "main": [
+        [
+          {
+            "node": "Respond After Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "notification-system"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

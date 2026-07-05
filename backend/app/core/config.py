@@ -28,6 +28,33 @@ class Settings(BaseSettings):
     SENTRY_DSN: str | None = None
     emails_enabled: bool = False
 
+    OPENAI_API_KEY: str | None = None
+    RAG_ENABLED: bool = False
+    RAG_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    RAG_LLM_MODEL: str = "gpt-4o-mini"
+    RAG_SIMILARITY_K: int = 3
+    RAG_GENERIC_MIN_CONTENT_LENGTH: int = 40
+    RATE_LIMIT_MAX_RETRIES: int = 5
+    RATE_LIMIT_WINDOW_MINUTES: int = 60
+
+    KAFKA_ENABLED: bool = False
+    KAFKA_IN_MEMORY: bool = False
+    KAFKA_BOOTSTRAP_SERVERS: str = "localhost:19092"
+    KAFKA_TOPIC_CREATED: str = "notifications.created"
+    KAFKA_TOPIC_SENT: str = "notifications.sent"
+    KAFKA_TOPIC_FAILED: str = "notifications.failed"
+    KAFKA_TOPIC_RETRY: str = "notifications.retry"
+    KAFKA_TOPIC_DLQ: str = "notifications.dlq"
+    KAFKA_CONSUMER_GROUP: str = "notification-workers"
+    KAFKA_FAILED_BRIDGE_GROUP: str = "n8n-retry-bridge"
+    KAFKA_MAX_DISPATCH_RETRIES: int = 3
+    KAFKA_INTERNAL_API_KEY: str = ""
+    N8N_FAILED_WEBHOOK_URL: str = ""
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.database_url.startswith("postgresql")
+
     @model_validator(mode="after")
     def validate_secret_key_length(self) -> "Settings":
         if self.ENVIRONMENT != "local" and len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:

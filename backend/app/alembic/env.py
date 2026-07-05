@@ -30,10 +30,14 @@ _load_env_file()
 try:
     from app.models.user import Base
     from app.models.refresh_token import RefreshToken  # noqa: F401
+    from app.models.channel_config import UserChannelConfig  # noqa: F401
+    from app.models.notification_embedding import NotificationEmbedding  # noqa: F401
     from app.models.notification import Notification, NotificationDelivery  # noqa: F401
 except ModuleNotFoundError:
     from models.user import Base
     from models.refresh_token import RefreshToken  # noqa: F401
+    from models.channel_config import UserChannelConfig  # noqa: F401
+    from models.notification_embedding import NotificationEmbedding  # noqa: F401
     from models.notification import Notification, NotificationDelivery  # noqa: F401
 
 # this is the Alembic Config object, which provides

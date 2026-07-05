@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -6,6 +7,10 @@ from app.core.security import get_password_hash, verify_password
 from app.models import User, UserCreate, UserUpdate
 
 DUMMY_HASH = "$argon2id$v=19$m=102400,t=2,p=8$Wm5vZGVqZWN0aW9u$3Jj1p6k1Q5lY5V7F4g5G6A"
+
+
+def get_user_by_id(*, session: Session, user_id: uuid.UUID) -> User | None:
+    return session.get(User, user_id)
 
 
 def get_user_by_email(*, session: Session, email: str) -> User | None:

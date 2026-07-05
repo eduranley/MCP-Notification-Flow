@@ -1,0 +1,239 @@
+{
+  "name": "Kafka Retry Exponential Backoff",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kafka-failed",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000001",
+      "name": "Kafka Failed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "kafka-failed-retry"
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBaseUrl = $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1';\nconst maxRetries = Number($env.KAFKA_MAX_DISPATCH_RETRIES || 3);\nconst body = $input.first().json.body || $input.first().json;\n\nreturn [{\n  json: {\n    apiBaseUrl,\n    maxRetries,\n    notification_id: body.notification_id,\n    user_id: body.user_id,\n    error: body.error,\n    attempt: Number(body.attempt ?? 1)\n  }\n}];"
+      },
+      "id": "d4000001-0001-4001-8001-000000000002",
+      "name": "Parse Failed Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "max-retries",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": "={{ $json.maxRetries }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000003",
+      "name": "Max Retries Reached",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.apiBaseUrl }}/internal/kafka/dlq",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"notification_id\": \"{{ $json.notification_id }}\",\n  \"user_id\": \"{{ $json.user_id }}\",\n  \"error\": \"{{ $json.error }}\",\n  \"attempt\": {{ $json.attempt }}\n}",
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000004",
+      "name": "Enqueue DLQ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 280]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "needs-wait",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000005",
+      "name": "Should Wait",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 520]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.pow(2, $json.attempt) }}",
+        "unit": "minutes"
+      },
+      "id": "d4000001-0001-4001-8001-000000000006",
+      "name": "Backoff Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1200, 440],
+      "webhookId": "kafka-retry-backoff-wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Parse Failed Event').item.json.apiBaseUrl }}/internal/kafka/retry",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"notification_id\": \"{{ $('Parse Failed Event').item.json.notification_id }}\",\n  \"user_id\": \"{{ $('Parse Failed Event').item.json.user_id }}\",\n  \"attempt\": {{ $('Parse Failed Event').item.json.attempt }},\n  \"previous_error\": \"{{ $('Parse Failed Event').item.json.error }}\"\n}",
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000007",
+      "name": "Enqueue Retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Parse Failed Event').first().json;\nreturn [{\n  json: {\n    alert: 'kafka_dlq',\n    notification_id: item.notification_id,\n    user_id: item.user_id,\n    error: item.error,\n    attempt: item.attempt\n  }\n}];"
+      },
+      "id": "d4000001-0001-4001-8001-000000000008",
+      "name": "DLQ Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 280]
+    }
+  ],
+  "connections": {
+    "Kafka Failed Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Failed Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Failed Event": {
+      "main": [
+        [
+          {
+            "node": "Max Retries Reached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Max Retries Reached": {
+      "main": [
+        [
+          {
+            "node": "Enqueue DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Should Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enqueue DLQ": {
+      "main": [
+        [
+          {
+            "node": "DLQ Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Wait": {
+      "main": [
+        [
+          {
+            "node": "Backoff Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enqueue Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backoff Wait": {
+      "main": [
+        [
+          {
+            "node": "Enqueue Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "notification-system"
+    },
+    {
+      "name": "kafka"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "name": "Scheduled Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "d4000001-0001-4001-8001-000000000001",
+      "name": "Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1' }}/login/access-token",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "={{ $env.NOTIFICATION_API_USER || 'test@example.com' }}"
+            },
+            {
+              "name": "password",
+              "value": "={{ $env.NOTIFICATION_API_PASSWORD || 'secret123' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "d4000001-0001-4001-8001-000000000002",
+      "name": "Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBaseUrl = $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1';\nconst headers = $input.first().json.headers || {};\nconst setCookie = headers['set-cookie'] || headers['Set-Cookie'] || [];\nconst cookies = Array.isArray(setCookie) ? setCookie : [setCookie].filter(Boolean);\n\nlet cookieHeader = '';\nlet csrfToken = '';\n\nfor (const raw of cookies) {\n  const part = String(raw).split(';')[0];\n  cookieHeader += (cookieHeader ? '; ' : '') + part;\n  if (part.startsWith('csrf_token=')) {\n    csrfToken = decodeURIComponent(part.split('=').slice(1).join('='));\n  }\n}\n\nreturn [{\n  json: {\n    apiBaseUrl,\n    cookieHeader,\n    csrfToken\n  }\n}];"
+      },
+      "id": "d4000001-0001-4001-8001-000000000003",
+      "name": "Extract Auth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.apiBaseUrl }}/notifications/due",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookieHeader }}"
+            },
+            {
+              "name": "X-CSRF-Token",
+              "value": "={{ $json.csrfToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000004",
+      "name": "Get Due Notifications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-due",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000005",
+      "name": "Has Due Items",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const auth = $('Extract Auth').first().json;\nconst due = $('Get Due Notifications').first().json;\nconst items = due.data || [];\n\nif (!items.length) {\n  return [];\n}\n\nreturn items.map((notification) => ({\n  json: {\n    ...auth,\n    notification_id: notification.id,\n    notification\n  }\n}));"
+      },
+      "id": "d4000001-0001-4001-8001-000000000006",
+      "name": "Split Due Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.apiBaseUrl }}/notifications/{{ $json.notification_id }}/dispatch",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookieHeader }}"
+            },
+            {
+              "name": "X-CSRF-Token",
+              "value": "={{ $json.csrfToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000007",
+      "name": "Dispatch Due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "dispatch-failed",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "failed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000008",
+      "name": "Dispatch Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1920, 220]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "notification_id": "={{ $json.id }}",
+            "retryCount": 0
+          }
+        },
+        "options": {}
+      },
+      "id": "d4000001-0001-4001-8001-000000000009",
+      "name": "Trigger Retry",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2160, 140],
+      "notesInFlow": true,
+      "notes": "Selecciona el workflow 'Retry Exponential Backoff'."
+    }
+  ],
+  "connections": {
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login": {
+      "main": [
+        [
+          {
+            "node": "Extract Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Auth": {
+      "main": [
+        [
+          {
+            "node": "Get Due Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Due Notifications": {
+      "main": [
+        [
+          {
+            "node": "Has Due Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Due Items": {
+      "main": [
+        [
+          {
+            "node": "Split Due Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Split Due Items": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Due": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Failed": {
+      "main": [
+        [
+          {
+            "node": "Trigger Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "notification-system"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

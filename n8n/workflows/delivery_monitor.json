@@ -1,0 +1,298 @@
+{
+  "name": "Delivery Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "e5000001-0001-4001-8001-000000000001",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1' }}/login/access-token",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "={{ $env.NOTIFICATION_API_USER || 'test@example.com' }}"
+            },
+            {
+              "name": "password",
+              "value": "={{ $env.NOTIFICATION_API_PASSWORD || 'secret123' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "e5000001-0001-4001-8001-000000000002",
+      "name": "Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBaseUrl = $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1';\nconst headers = $input.first().json.headers || {};\nconst setCookie = headers['set-cookie'] || headers['Set-Cookie'] || [];\nconst cookies = Array.isArray(setCookie) ? setCookie : [setCookie].filter(Boolean);\n\nlet cookieHeader = '';\nlet csrfToken = '';\n\nfor (const raw of cookies) {\n  const part = String(raw).split(';')[0];\n  cookieHeader += (cookieHeader ? '; ' : '') + part;\n  if (part.startsWith('csrf_token=')) {\n    csrfToken = decodeURIComponent(part.split('=').slice(1).join('='));\n  }\n}\n\nreturn [{\n  json: {\n    apiBaseUrl,\n    cookieHeader,\n    csrfToken\n  }\n}];"
+      },
+      "id": "e5000001-0001-4001-8001-000000000003",
+      "name": "Extract Auth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.apiBaseUrl }}/notifications/",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookieHeader }}"
+            },
+            {
+              "name": "X-CSRF-Token",
+              "value": "={{ $json.csrfToken }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "failed"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e5000001-0001-4001-8001-000000000004",
+      "name": "Get Failed Notifications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-failures",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5000001-0001-4001-8001-000000000005",
+      "name": "Has Failures",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $('Get Failed Notifications').first().json;\nconst failures = (payload.data || []).map((item) => ({\n  id: item.id,\n  channel: item.channel,\n  status: item.status,\n  delivery_status: item.latest_delivery?.status,\n  details: item.latest_delivery?.details\n}));\n\nreturn [{\n  json: {\n    alert: 'delivery_failures_detected',\n    failed_count: payload.count,\n    checked_at: new Date().toISOString(),\n    notifications: failures\n  }\n}];"
+      },
+      "id": "e5000001-0001-4001-8001-000000000006",
+      "name": "Build Alert Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-webhook",
+              "leftValue": "={{ $env.ALERT_WEBHOOK_URL || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e5000001-0001-4001-8001-000000000007",
+      "name": "Webhook Configured",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1680, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "e5000001-0001-4001-8001-000000000008",
+      "name": "Send Alert Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { logged: true, ...$input.first().json } }];"
+      },
+      "id": "e5000001-0001-4001-8001-000000000009",
+      "name": "Log Alert Locally",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 320]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login": {
+      "main": [
+        [
+          {
+            "node": "Extract Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Auth": {
+      "main": [
+        [
+          {
+            "node": "Get Failed Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Failed Notifications": {
+      "main": [
+        [
+          {
+            "node": "Has Failures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Failures": {
+      "main": [
+        [
+          {
+            "node": "Build Alert Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Build Alert Payload": {
+      "main": [
+        [
+          {
+            "node": "Webhook Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Configured": {
+      "main": [
+        [
+          {
+            "node": "Send Alert Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Alert Locally",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "notification-system"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -22,6 +22,8 @@ def _is_csrf_exempt(path: str) -> bool:
         return True
     if path.rstrip("/") == f"{prefix}/reset-password":
         return True
+    if path.startswith(f"{prefix}/internal/kafka"):
+        return True
     return False
 
 

@@ -1,0 +1,112 @@
+{
+  "name": "Auth Login (Notification API)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1000001-0001-4001-8001-000000000001",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {},
+      "id": "a1000001-0001-4001-8001-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 480]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1' }}/login/access-token",
+        "authentication": "none",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "username",
+              "value": "={{ $env.NOTIFICATION_API_USER || 'test@example.com' }}"
+            },
+            {
+              "name": "password",
+              "value": "={{ $env.NOTIFICATION_API_PASSWORD || 'secret123' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "a1000001-0001-4001-8001-000000000003",
+      "name": "Login",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "const apiBaseUrl = $env.NOTIFICATION_API_BASE_URL || 'http://host.docker.internal:8000/api/v1';\nconst headers = $input.first().json.headers || {};\nconst setCookie = headers['set-cookie'] || headers['Set-Cookie'] || [];\nconst cookies = Array.isArray(setCookie) ? setCookie : [setCookie].filter(Boolean);\n\nlet cookieHeader = '';\nlet csrfToken = '';\n\nfor (const raw of cookies) {\n  const part = String(raw).split(';')[0];\n  cookieHeader += (cookieHeader ? '; ' : '') + part;\n  if (part.startsWith('csrf_token=')) {\n    csrfToken = decodeURIComponent(part.split('=').slice(1).join('='));\n  }\n}\n\nconst input = $input.first().json.body ? {} : ($('Execute Workflow Trigger').first()?.json || {});\n\nreturn [{\n  json: {\n    ...input,\n    apiBaseUrl,\n    cookieHeader,\n    csrfToken\n  }\n}];"
+      },
+      "id": "a1000001-0001-4001-8001-000000000004",
+      "name": "Extract Auth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 380]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login": {
+      "main": [
+        [
+          {
+            "node": "Extract Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "notification-system"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

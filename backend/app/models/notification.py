@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
@@ -51,6 +51,9 @@ class Notification(Base):
         default=NotificationStatus.pending,
         nullable=False,
     )
+    scheduled_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=get_datetime_utc, nullable=False
     )
@@ -95,6 +98,7 @@ class NotificationCreate(BaseModel):
     content: str
     channel: ChannelType
     recipient: Optional[str] = None
+    scheduled_at: Optional[datetime] = None
 
     @field_validator("title")
     @classmethod
@@ -102,6 +106,17 @@ class NotificationCreate(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("title must not be empty")
+        return value
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def scheduled_at_must_be_future(cls, value: Optional[datetime]) -> Optional[datetime]:
+        if value is None:
+            return value
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("scheduled_at must be in the future")
         return value
 
     @model_validator(mode="after")
@@ -148,6 +163,7 @@ class NotificationPublic(BaseModel):
     channel: ChannelType
     recipient: Optional[str] = None
     status: NotificationStatus
+    scheduled_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     latest_delivery: Optional[NotificationDeliveryPublic] = None

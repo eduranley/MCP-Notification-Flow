@@ -1,3 +1,5 @@
+from app.models.notification_embedding import NotificationEmbedding
+from app.models.channel_config import UserChannelConfig
 from app.models.notification import (
     ChannelType,
     DeliveryStatus,
@@ -47,7 +49,9 @@ __all__ = [
     "NotificationsPublic",
     "NotificationStatus",
     "NotificationUpdate",
+    "NotificationEmbedding",
     "RefreshToken",
+    "UserChannelConfig",
     "Item",
     "ItemBase",
     "ItemCreate",

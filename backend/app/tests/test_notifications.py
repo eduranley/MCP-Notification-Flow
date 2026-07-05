@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from app.core.config import settings
 from app import crud
 from app.models import ChannelType, NotificationCreate, UserCreate
@@ -9,6 +11,13 @@ def _create_notification(client, payload):
         f"{settings.API_V1_STR}/notifications/",
         headers=csrf_headers(client),
         json=payload,
+    )
+
+
+def _dispatch_notification(client, notification_id):
+    return client.post(
+        f"{settings.API_V1_STR}/notifications/{notification_id}/dispatch",
+        headers=csrf_headers(client),
     )
 
 
@@ -247,6 +256,186 @@ def test_cannot_delete_other_users_notification(client, db_session, test_user):
     )
 
     assert response.status_code == 404
+
+
+def test_dispatch_due_scheduled_notification(client, db_session, test_user):
+    from app.models.notification import Notification, NotificationStatus
+
+    scheduled_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    notification = Notification(
+        user_id=test_user.id,
+        title="Due",
+        content="Lista para enviar",
+        channel=ChannelType.email,
+        status=NotificationStatus.pending,
+        scheduled_at=scheduled_at,
+    )
+    db_session.add(notification)
+    db_session.commit()
+    db_session.refresh(notification)
+
+    login(client)
+    due_response = client.get(f"{settings.API_V1_STR}/notifications/due")
+    assert due_response.status_code == 200
+    due_data = due_response.json()
+    assert due_data["count"] == 1
+    assert due_data["data"][0]["id"] == str(notification.id)
+
+    dispatch_response = _dispatch_notification(client, notification.id)
+    assert dispatch_response.status_code == 200
+    data = dispatch_response.json()
+    assert data["status"] == "sent"
+    assert data["latest_delivery"]["status"] == "success"
+
+
+def test_dispatch_retries_failed_notification(client, test_user):
+    login(client)
+
+    create_response = _create_notification(
+        client,
+        {
+            "title": "SMS",
+            "content": "x" * 161,
+            "channel": "sms",
+            "recipient": "+5491112345678",
+        },
+    )
+    notification_id = create_response.json()["id"]
+    assert create_response.json()["status"] == "failed"
+
+    dispatch_response = _dispatch_notification(client, notification_id)
+    assert dispatch_response.status_code == 200
+    data = dispatch_response.json()
+    assert data["status"] == "failed"
+    assert "160" in data["latest_delivery"]["details"]["error"]
+
+
+def test_dispatch_rejects_already_sent_notification(client, test_user):
+    login(client)
+
+    create_response = _create_notification(
+        client,
+        {
+            "title": "Enviada",
+            "content": "Ya procesada",
+            "channel": "email",
+        },
+    )
+    notification_id = create_response.json()["id"]
+    assert create_response.json()["status"] == "sent"
+
+    dispatch_response = _dispatch_notification(client, notification_id)
+    assert dispatch_response.status_code == 409
+
+
+def test_list_notifications_filter_by_status_failed(client, test_user):
+    login(client)
+
+    _create_notification(
+        client,
+        {
+            "title": "OK",
+            "content": "Envío correcto",
+            "channel": "email",
+        },
+    )
+    _create_notification(
+        client,
+        {
+            "title": "SMS",
+            "content": "x" * 161,
+            "channel": "sms",
+            "recipient": "+5491112345678",
+        },
+    )
+
+    response = client.get(
+        f"{settings.API_V1_STR}/notifications/",
+        params={"status": "failed"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["count"] == 1
+    assert data["data"][0]["status"] == "failed"
+
+
+def test_due_excludes_future_scheduled_notifications(client, test_user):
+    login(client)
+
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    create_response = _create_notification(
+        client,
+        {
+            "title": "Futura",
+            "content": "Aún no vence",
+            "channel": "email",
+            "scheduled_at": scheduled_at,
+        },
+    )
+    assert create_response.status_code == 200
+    assert create_response.json()["status"] == "pending"
+
+    due_response = client.get(f"{settings.API_V1_STR}/notifications/due")
+    assert due_response.status_code == 200
+    assert due_response.json()["count"] == 0
+
+
+def test_due_excludes_notifications_without_scheduled_at(client, test_user):
+    login(client)
+
+    create_response = _create_notification(
+        client,
+        {
+            "title": "Inmediata fallida",
+            "content": "x" * 161,
+            "channel": "sms",
+            "recipient": "+5491112345678",
+        },
+    )
+    assert create_response.json()["status"] == "failed"
+
+    due_response = client.get(f"{settings.API_V1_STR}/notifications/due")
+    assert due_response.status_code == 200
+    assert due_response.json()["count"] == 0
+
+
+def test_create_scheduled_notification_defers_dispatch(client, test_user):
+    login(client)
+
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    response = _create_notification(
+        client,
+        {
+            "title": "Diferida",
+            "content": "Se enviará más tarde",
+            "channel": "email",
+            "scheduled_at": scheduled_at,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "pending"
+    assert data["scheduled_at"] is not None
+    assert data["latest_delivery"] is None
+
+
+def test_create_scheduled_notification_rejects_past_scheduled_at(client, test_user):
+    login(client)
+
+    scheduled_at = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    response = _create_notification(
+        client,
+        {
+            "title": "Pasada",
+            "content": "No debería aceptarse",
+            "channel": "email",
+            "scheduled_at": scheduled_at,
+        },
+    )
+
+    assert response.status_code == 422
 
 
 def test_notifications_require_authentication(client):

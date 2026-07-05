@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
+    from app.models.channel_config import UserChannelConfig
     from app.models.refresh_token import RefreshToken
     from app.models.notification import Notification
 
@@ -66,6 +67,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    channel_configs: Mapped[list["UserChannelConfig"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
